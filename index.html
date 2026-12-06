@@ -135,6 +135,14 @@ async function ai(system,user,json){
  }
  throw last;
 }
+function ledgerTotals(){
+ const total=orders.reduce((a,o)=>a+o.price,0),paid=orders.filter(o=>o.paid).reduce((a,o)=>a+o.price,0);
+ const t=new Date().toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+ const done=orders.filter(o=>o.status=="تم التسليم").length;
+ return "التاريخ: "+t+"\nعدد الأوردرات: "+orders.length+" (تم التسليم "+done+")\nالإجمالي: "+total+" جنيه، المدفوع: "+paid+" جنيه، المتبقي عند العملاء: "+(total-paid)+" جنيه\nالهدف اليومي: 1000 جنيه";
+}
+const MONEY_RE=/أوردر|اوردر|طلبيات|طلب|عميل|عملاء|فلوس|حساب|حسابات|مبلغ|دفع|مدفوع|تقرير|مبيعات|جنيه|سعر|أسعار|ايراد|إيراد|فاتورة|مصاريف/;
+const needsLedger=t=>MONEY_RE.test(t||"");
 function ledger(){
  const total=orders.reduce((a,o)=>a+o.price,0),paid=orders.filter(o=>o.paid).reduce((a,o)=>a+o.price,0);
  const t=new Date().toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
@@ -614,7 +622,7 @@ async function meet(text){
  const wait=addMsg("","الفريق بيفكر","dots");
  try{
   const ctx=history.slice(-14).map(m=>(m.who||"أحمد")+": "+m.text).join("\n");
-  const sys=BIZ+"\nأنت تدير اجتماع شركة. الموظفين:\n"+roster()+"\nبيانات الشركة الحالية:\n"+ledger()+"\nارجع JSON فقط بالشكل {\"turns\":[{\"id\":\"معرّف الموظف\",\"text\":\"كلامه\"}]} من 2 إلى 4 ردود لموظفين مناسبين للموضوع (دانيال يبدأ أو يختم لو الموضوع عام). لو ذكر أحمد اسم موظف ذلك الموظف يرد. لو طلب تقرير يومي فدانيال يكتب تقرير مختصر من نقاط بالأرقام الحقيقية من بيانات الشركة بالاضافة لرد هشام عن الحسابات. كل رد يعتمد فعلا على بيانات الشركة، وأي طلب أكاديمي يرفضه دانيال بأدب لأن الشركة للشغل الحر فقط.";
+  const sys=BIZ+"\nأنت تدير اجتماع شركة. الموظفين:\n"+roster()+"\nبيانات الشركة الحالية:\n"+(needsLedger(text+" "+history.slice(-4).map(m=>m.text).join(" "))?ledger():ledgerTotals())+"\nارجع JSON فقط بالشكل {\"turns\":[{\"id\":\"معرّف الموظف\",\"text\":\"كلامه\"}]} من 2 إلى 4 ردود لموظفين مناسبين للموضوع (دانيال يبدأ أو يختم لو الموضوع عام). لو ذكر أحمد اسم موظف ذلك الموظف يرد. لو طلب تقرير يومي فدانيال يكتب تقرير مختصر من نقاط بالأرقام الحقيقية من بيانات الشركة بالاضافة لرد هشام عن الحسابات. كل رد يعتمد فعلا على بيانات الشركة، وأي طلب أكاديمي يرفضه دانيال بأدب لأن الشركة للشغل الحر فقط.";
   const raw=await ai(sys,"سجل الاجتماع:\n"+ctx+"\n\nآخر رسالة من أحمد: "+text,true);
   const j=JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
   wait.remove();
@@ -646,6 +654,7 @@ const el=(h)=>{const d=document.createElement("div");d.innerHTML=h;return d};
 function ordersTab(c){
  const total=orders.reduce((a,o)=>a+o.price,0),paid=orders.filter(o=>o.paid).reduce((a,o)=>a+o.price,0);
  c.appendChild(el('<div class="st"><div><b>'+orders.length+'</b>أوردرات</div><div><b>'+paid+'</b>مدفوع جنيه</div><div><b>'+(total-paid)+'</b>متبقي جنيه</div></div>'));
+ c.appendChild(el('<div class="m" style="font-size:11px;line-height:1.7;opacity:.75">بياناتك محفوظة على جهازك فقط. لما تطلب اجتماع أو تقرير، اللي محتاجه الذكاء الاصطناعي بيتبعت لخدمة خارجية لتوليد الردود، والصوت بيتولد عند خدمة صوت خارجية. متكتبش أرقام كروت أو كلمات سر.</div>'));
  const f=el('<div class="fm"><input id="oc" placeholder="اسم العميل"><select id="os"><option>موقع / صفحة هبوط</option><option>تطبيق</option><option>كود جاهز</option><option>إصلاح كود</option><option>لوجو / واجهة</option><option>أخرى</option></select><input id="op" type="number" placeholder="السعر بالجنيه"><select id="ost"><option>جديد</option><option>قيد التنفيذ</option><option>تم التسليم</option></select><input class="f" id="on" placeholder="ملاحظات"><button class="gb f" id="oa">إضافة أوردر</button></div>');
  c.appendChild(f);
  f.querySelector("#oa").onclick=()=>{const cl=f.querySelector("#oc").value.trim(),p=+f.querySelector("#op").value;if(!cl||!(p>=0))return;
@@ -675,7 +684,7 @@ function workTab(c){
    let ex="";
    if(e.id=="lamia")ex="\nارجع JSON فقط: {\"ar\":\"وصف التصميم بالعربي والألوان والفكرة\",\"prompt\":\"English image generation prompt, detailed, logo/design style, no text unless asked\"}";
    else if(/مطور/.test(e.r))ex="\nاكتب الكود كامل في ملف واحد جاهز للتشغيل بدون أي كومنتس داخل الكود، داخل بلوك كود واحد، وبعده سطرين شرح.";
-   const raw=await ai(BIZ+"\nأنت "+e.n+"، "+e.r+". "+e.d+"\nبيانات الشركة:\n"+ledger()+ex,task,e.id=="lamia");
+   const raw=await ai(BIZ+"\nأنت "+e.n+"، "+e.r+". "+e.d+"\nبيانات الشركة:\n"+((e.id=="hesham"||needsLedger(task))?ledger():ledgerTotals())+ex,task,e.id=="lamia");
    box.innerHTML="<b></b>";box.querySelector("b").textContent=e.n+" - "+e.r;
    if(e.id=="lamia"){const j=JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));box.appendChild(document.createTextNode(j.ar));
     const img=new Image();img.src="https://image.pollinations.ai/prompt/"+encodeURIComponent(j.prompt)+"?width=768&height=768&nologo=true&seed="+Math.floor(Math.random()*1e6);box.appendChild(img)}
@@ -703,7 +712,7 @@ async function debate(title,desc){
  const intro="نقاش الفريق حول: "+title;addMsg("",intro,"me");pushH("",intro,"me");
  const wait=addMsg("","الفريق بيجهز النقاش","dots");
  try{
-  const sys=BIZ+"\nالموظفين:\n"+roster()+"\nبيانات الشركة الحالية:\n"+ledger()+"\nأحمد اختار مشروع ليناقشه الفريق كله. اكتب نقاش حي بين الموظفين، كل واحد بيرد على اللي قبله بالاسم ويتفق او يعترض بحجة من تخصصه، مش بيكلموا أحمد. لازم يكون فيه اعتراض حقيقي واحد على الأقل، وكل موظف يتكلم مرة على الأقل. ردود قصيرة (جملة او جملتين). ارجع JSON فقط بالشكل {\"turns\":[{\"id\":\"معرّف الموظف\",\"text\":\"كلامه\"}]} من 10 إلى 14 ردا، والرد الأخير لدانيال: حكم نهائي صريح بصيغة (الفكرة حلوة) او (الفكرة محتاجة تعديل) او (مش حلوة) مع تقييم من 10 وسبب واحد وخطوة اولى واضحة. لا تخترع أرقام او نتائج.";
+  const sys=BIZ+"\nالموظفين:\n"+roster()+"\nبيانات الشركة الحالية:\n"+ledgerTotals()+"\nأحمد اختار مشروع ليناقشه الفريق كله. اكتب نقاش حي بين الموظفين، كل واحد بيرد على اللي قبله بالاسم ويتفق او يعترض بحجة من تخصصه، مش بيكلموا أحمد. لازم يكون فيه اعتراض حقيقي واحد على الأقل، وكل موظف يتكلم مرة على الأقل. ردود قصيرة (جملة او جملتين). ارجع JSON فقط بالشكل {\"turns\":[{\"id\":\"معرّف الموظف\",\"text\":\"كلامه\"}]} من 10 إلى 14 ردا، والرد الأخير لدانيال: حكم نهائي صريح بصيغة (الفكرة حلوة) او (الفكرة محتاجة تعديل) او (مش حلوة) مع تقييم من 10 وسبب واحد وخطوة اولى واضحة. لا تخترع أرقام او نتائج.";
   const raw=await ai(sys,"المشروع: "+title+"\n"+desc,true);
   const j=JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
   wait.remove();
@@ -749,7 +758,7 @@ $("#bSet").onclick=()=>openModal("الإعدادات",[{n:"",render:c=>{
  const tt=el('<button class="sb" style="padding:10px">جرب صوت موظف الآن</button>').firstChild,st=el('<div class="m" style="font-size:12px"></div>').firstChild;st.textContent="حالة الصوت: "+ttsLog;
  tt.onclick=async()=>{tt.disabled=true;st.textContent="بيجرب...";await speak(EMP()[0],"أهلا يا أحمد، ده صوتي من المكتب، لو سامعني يبقى الصوت شغال.",2500);st.textContent="حالة الصوت: "+ttsLog;tt.disabled=false};
  c.appendChild(t1);c.appendChild(t2);c.appendChild(tt);c.appendChild(st);
- c.appendChild(a);c.appendChild(b);c.appendChild(el('<div class="m">البيانات محفوظة على هذا الجهاز فقط. صوت الموظفين أصوات عربية عصبية حقيقية من الإنترنت، ولو اتعطلت بيرجع لصوت جهازك. الردود بتتولد من نموذج ذكاء اصطناعي مجاني عبر الإنترنت. نسخة الصوت 2.</div>'));
+ c.appendChild(a);c.appendChild(b);c.appendChild(el('<div class="m">البيانات محفوظة على هذا الجهاز فقط. صوت الموظفين أصوات عربية عصبية حقيقية من الإنترنت، ولو اتعطلت بيرجع لصوت جهازك. الردود بتتولد من نموذج ذكاء اصطناعي مجاني عبر الإنترنت. أي كلام بتكتبه في الاجتماع أو في الأوردرات أو في طلب شغل بيتبعت لخدمة الذكاء الاصطناعي الخارجية عشان تتولد الردود، والنص اللي بيتقرا بصوت بيتبعت لخدمة صوت خارجية. متكتبش تفاصيل حساسة زي أرقام كروت أو كلمات سر. نسخة الصوت 2.</div>'));
 }}]);
 </script>
 </body>
