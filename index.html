@@ -314,7 +314,7 @@ async function speak(e,text,fallbackMs){
   try{
    const voice=voiceOf(e,idx),pr=PROS[idx%PROS.length],parts=chunkBig(clean);
    const getChunk=c=>{const k=ttsKey(c,voice),hit=TTS_CACHE.get(k);
-    if(hit)return hit.then(b=>{if(!b)throw new Error("tts cached-fail");return b});
+    if(hit)return hit.then(b=>{if(b)return b;TTS_CACHE.delete(k);return fetchEdge(c,voice,pr[0],pr[1])});
     const q=fetchEdge(c,voice,pr[0],pr[1]);TTS_CACHE.set(k,q.catch(()=>null));return q};
    let next=getChunk(parts[0]);
    for(let i=0;i<parts.length;i++){
